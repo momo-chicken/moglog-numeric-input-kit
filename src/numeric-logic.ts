@@ -6,25 +6,38 @@
  * @license MIT
  */
 
+/**
+ * 型定義
+ */
 export type RoundingMode = "trunc" | "floor" | "ceil" | "round";
 export type EmptyHandle = "zero" | "null";
 
 export interface FormatOptions {
+  /** 端数処理モード: 'trunc'(切り捨て/デフォルト), 'floor'(床), 'ceil'(上げ), 'round'(四捨五入) */
   mode?: RoundingMode;
-  precision?: number;
+  /** 許容する小数点以下の桁数 (0なら整数 / デフォルト: 0) */
+  decimalPlaces?: number;
+  /** 空入力時の挙動: 'zero'(0を返す/デフォルト), 'null'(nullを返す) */
   onEmpty?: EmptyHandle;
 }
 
 export interface ValidationOptions {
+  /** 必須入力チェック (デフォルト: true) */
   required?: boolean;
-  min?: number;
-  max?: number;
-  label?: string;
+  /** 最小値 */
+  min?: number | null;
+  /** 最大値 */
+  max?: number | null;
+  /** 許容する小数点以下の桁数 (0なら整数、1以上ならその桁数まで) */
+  decimalPlaces?: number;
 }
 
 /**
- * 日本語の数列表記（漢数字・大字・位単位）を数字の並びに変換する
- * 例: "1億2千万" -> "120000000", "壱万弐拾" -> "10020"
+ * 日本語の数列表記（漢数字・大字・位単位）を数値文字列に展開します。
+ * 例: "1.5億" -> "150000000", "壱萬弐拾" -> "10020"
+ *
+ * @param s - 解析対象の文字列
+ * @returns 展開後の数値文字列
  */
 export const parseKanjiNumerals = (s: string): string => {
   // インデックスアクセスを安全にするため、型を Record<string, number> と明示
@@ -130,8 +143,10 @@ export const parseKanjiNumerals = (s: string): string => {
 
 /**
  * 数値正規化 (Normalization)
+ * 全角数字・ドット・記号・漢数字の置換と整理を行い、パース可能な文字列を生成します。
+ *
  * @param input - 入力値 (文字列・数値・null・undefined)
- * @returns 正規化された数値文字列、または無効な場合は null
+ * @returns 正規化された数値文字列、または数字が含まれない無効な場合は null
  */
 export const normalizeNumber = (
   input: string | number | null | undefined
@@ -185,16 +200,18 @@ export const normalizeNumber = (
 };
 
 /**
- * 数値整形・パース (Formatting)
+ * 汎用数値整形・パース (Formatting)
+ * 正規化された入力を、指定の精度と端数処理モードで数値化します。
+ *
  * @param value - 入力値 (文字列・数値・null・undefined)
- * @param options - フォーマットオプション
- * @returns 整形・パースされた数値、または null (onEmpty オプションによる)
+ * @param options - 整形オプション (mode, decimalPlaces, onEmpty)
+ * @returns 処理後の数値、または無効な場合は onEmpty の設定に従う
  */
 export const getNumericValue = (
   value: string | number | null | undefined,
   options: FormatOptions = {}
 ): number | null => {
-  const { mode = "trunc", precision = 0, onEmpty = "zero" } = options;
+  const { mode = "trunc", decimalPlaces = 0, onEmpty = "zero" } = options;
 
   // 最新の正規化ロジックを使用
   const normalized = normalizeNumber(value);
@@ -210,7 +227,7 @@ export const getNumericValue = (
   if (num === 0) num = 0; // -0 対策
 
   // 端数処理
-  const factor = Math.pow(10, precision);
+  const factor = Math.pow(10, decimalPlaces);
   let result: number;
   switch (mode) {
     case "ceil":
@@ -231,26 +248,28 @@ export const getNumericValue = (
 };
 
 /**
- * 数値バリデーション (Validation)
+ * 汎用数値バリデーション (Validation)
+ * 数値の範囲や、整数・小数桁数の整合性をチェックします。
  *
- * @param value - getNumericValue等で数値化された後の値
- * @param required - 必須チェック (デフォルト: true)
- * @param min - 最小値チェック
- * @param max - 最大値チェック
- * @param fieldName - エラーメッセージに表示する項目名
- * @param decimalPlaces - 許容する小数点以下の桁数 (0なら整数のみ、1以上ならその桁数まで)
- * @returns エラーメッセージ文字列、または正常なら null
+ * @param value - 評価する数値 (getNumericValue 等でパース済みのもの)
+ * @param fieldName - エラーメッセージに表示する項目名 (デフォルト: "項目")
+ * @param options - 制約オプション (required, min, max, decimalPlaces)
+ * @returns エラーメッセージ文字列。正常な場合は null
  */
 export const validateNumber = (
   value: number | null | undefined,
-  required: boolean = true,
-  min: number | null = null,
-  max: number | null = null,
   fieldName: string = "項目",
-  decimalPlaces: number = 0
+  options: ValidationOptions = {}
 ): string | null => {
+  // オプションから値を展開（デフォルト値を設定）
+  const {
+    required = true,
+    min = null,
+    max = null,
+    decimalPlaces = 0,
+  } = options;
+
   // 1. 未入力(空)チェック
-  // getNumericValue で onEmpty: 'null' になっている場合を想定
   if (value === null || value === undefined) {
     return required ? `${fieldName}は必須です。` : null;
   }
@@ -271,8 +290,6 @@ export const validateNumber = (
     const valStr = String(value);
     const dotIndex = valStr.indexOf(".");
     if (dotIndex !== -1) {
-      // 文字列から小数点以下の長さを計算
-      // 指数表記 (1e-7など) を考慮しない一般的な範囲での計算
       const currentDecimals = valStr.length - 1 - dotIndex;
       if (currentDecimals > decimalPlaces) {
         return `${fieldName}は小数点以下${decimalPlaces}桁以内で入力してください。`;
@@ -292,10 +309,13 @@ export const validateNumber = (
 };
 
 /**
- * 4. 日本語単位フォーマット
- * @param value - 数値
- * @param useUnit - 兆億万を付与するか
- * @param baseUnit - 入力値の単位 (例: 万単位入力なら 10000)
+ * 日本語単位フォーマット (Japanese Display)
+ * 数値をカンマ区切り、および日本語単位（兆億万）を含む読みやすい文字列に変換します。
+ *
+ * @param value - フォーマット対象の数値
+ * @param useUnit - 日本語単位（兆・億・万）を表示するか (デフォルト: false)
+ * @param baseUnit - 入力値の1単位が何円か（例：万単位なら 10000 / デフォルト: 1）
+ * @returns フォーマットされた文字列
  */
 export const formatNumber = (
   value: number | null | undefined,
