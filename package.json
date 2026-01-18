@@ -1,6 +1,6 @@
 {
   "name": "moglog-numeric-input-kit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "日本語の数値入力を使いやすくするVue 3/TS向けキット",
   "author": "Moglog",
   "license": "MIT",
