@@ -22,6 +22,8 @@ import { debounce, handleFocus } from "./helper-utils";
 export interface UseNumericOptions extends ValidationOptions, FormatOptions {
   /** バリデーションを実行するまでの遅延時間 (ms) */
   delay?: number;
+  /** 小数点以下が .0 の場合に整数として表示するか (デフォルト: false) */
+  stripZeroDecimal?: boolean;
 }
 
 /**
@@ -41,7 +43,7 @@ export interface UseNumericOptions extends ValidationOptions, FormatOptions {
 export function useNumericField(
   initialValue: string,
   label: string,
-  options: UseNumericOptions = {}
+  options: UseNumericOptions = {},
 ) {
   const rawInput = ref(initialValue);
   const error = ref<string | null>(null);
@@ -52,6 +54,7 @@ export function useNumericField(
     mode = "trunc",
     onEmpty = "null",
     delay = 600,
+    stripZeroDecimal = false,
   } = options;
 
   const validate = () => {
@@ -83,12 +86,20 @@ export function useNumericField(
     });
 
     if (num !== null) {
-      // 数値がある場合は指定の桁数で整形
-      rawInput.value = num.toFixed(decimalPlaces);
+      // 一旦、指定の桁数で固定（端数処理等を反映させるため）
+      const fixedValue = num.toFixed(decimalPlaces);
+
+      // stripZeroDecimal が有効な場合、再度数値化して文字列にすることで余計な .0 を消す
+      rawInput.value = stripZeroDecimal
+        ? parseFloat(fixedValue).toString()
+        : fixedValue;
     } else {
-      // 数値が null (空など) の場合
-      // onEmpty が 'zero' なら 0 で埋め、'null' なら空文字を維持
-      rawInput.value = onEmpty === "zero" ? (0).toFixed(decimalPlaces) : "";
+      if (onEmpty === "zero") {
+        const fixedZero = (0).toFixed(decimalPlaces);
+        rawInput.value = stripZeroDecimal ? "0" : fixedZero;
+      } else {
+        rawInput.value = "";
+      }
     }
   };
 
