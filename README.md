@@ -53,6 +53,7 @@ const amount = useNumericField("0", "資産額", {
   decimalPlaces: 0, // 整数モード
   min: 0,
   delay: 400, // 診断の遅延を400msにカスタム
+  stripZeroDecimal: true, // "5.0" -> "5" に整形
 });
 
 // 2. 利率フィールドの設定（小数第2位、四捨五入、0〜100%）
@@ -69,7 +70,7 @@ const onSubmit = () => {
   const amountValue = amount.validate();
   const rateValue = rate.validate();
 
-  if (amount.error.value || rate.error.value) {
+  if (amount.hasError || rate.hasError) {
     alert("入力内容を確認してください");
     return;
   }
@@ -82,18 +83,35 @@ const onSubmit = () => {
   <div class="field">
     <label>{{ amount.label }}</label>
     <input
-      v-model="amount.rawInput.value"
+      v-model="amount.rawInput"
       @blur="amount.onBlur"
       @focus="amount.onFocus"
-      :class="{ 'has-error': amount.error.value }"
+      :class="{ 'has-error': amount.hasError }"
       type="tel"
       inputmode="numeric"
     />
-    <p v-if="amount.error.value" class="error">{{ amount.error.value }}</p>
+    <p v-if="amount.error" class="error">{{ amount.error }}</p>
 
     <!-- 日本語単位でのプレビュー表示 -->
-    <p>プレビュー: {{ formatNumber(amount.validate(), true, 10000) }} 円</p>
+    <p v-if="amount.numeric !== null">
+      プレビュー: {{ formatNumber(amount.numeric, true, 10000) }} 円
+    </p>
   </div>
+
+  <div class="field">
+    <label>{{ rate.label }}</label>
+    <input
+      v-model="rate.rawInput"
+      @blur="rate.onBlur"
+      @focus="rate.onFocus"
+      :class="{ 'has-error': rate.hasError }"
+      type="tel"
+      inputmode="numeric"
+    />
+    <p v-if="rate.error" class="error">{{ rate.error }}</p>
+  </div>
+
+  <button @click="onSubmit">送信</button>
 </template>
 ```
 
@@ -145,15 +163,35 @@ formatNumber(15000, true, 10000); // "1億5,000万"
 
 #### `useNumericField(initialValue, label, options)`
 
-| オプション名    | 型        | デフォルト | 内容                                                 |
-| :-------------- | :-------- | :--------- | :--------------------------------------------------- |
-| `mode`          | `string`  | `'trunc'`  | 端数処理 (`trunc` / `round` / `floor` / `ceil`)      |
-| `decimalPlaces` | `number`  | `0`        | 許容する小数点以下の桁数。バリデーションと整形に適用 |
-| `required`      | `boolean` | `true`     | 必須入力チェックの有無                               |
-| `min`           | `number`  | `null`     | 最小値の制限                                         |
-| `max`           | `number`  | `null`     | 最大値の制限                                         |
-| `delay`         | `number`  | `600`      | バリデーションが走るまでの遅延時間 (ms)              |
-| `onEmpty`       | `string`  | `'null'`   | 空入力時の挙動 (`'null'` または `'zero'`)            |
+**戻り値のプロパティ:**
+- `rawInput`: 生の入力値（ref）
+- `numeric`: パースされた数値（computed）
+- `error`: エラーメッセージ（ref）
+- `hasError`: エラーの有無（computed）
+- `label`: フィールドのラベル
+- `validate()`: 手動バリデーション実行
+- `onBlur()`: フォーカス離脱時の処理
+- `onFocus()`: フォーカス時の処理
+- `reset()`: フィールドのリセット
+
+**オプション:**
+
+| オプション名         | 型        | デフォルト | 内容                                                 |
+| :------------------ | :-------- | :--------- | :--------------------------------------------------- |
+| `mode`              | `string`  | `'trunc'`  | 端数処理 (`trunc` / `round` / `floor` / `ceil`)      |
+| `decimalPlaces`     | `number`  | `0`        | 許容する小数点以下の桁数。バリデーションと整形に適用 |
+| `required`          | `boolean` | `true`     | 必須入力チェックの有無                               |
+| `min`               | `number`  | `null`     | 最小値の制限                                         |
+| `max`               | `number`  | `null`     | 最大値の制限                                         |
+| `delay`             | `number`  | `600`      | バリデーションが走るまでの遅延時間 (ms)              |
+| `onEmpty`           | `string`  | `'null'`   | 空入力時の挙動 (`'null'` または `'zero'`)            |
+| `stripZeroDecimal`  | `boolean` | `false`    | 小数点以下が .0 の場合に整数として表示するか         |
+
+#### その他の関数
+
+- `normalizeNumber(input: string): string` - 全角数字や記号を半角に正規化
+- `parseKanjiNumerals(input: string): string` - 漢数字や日本語単位を数値に変換
+- `formatNumber(value: number, useJapaneseUnits?: boolean, baseUnit?: number): string` - 数値をフォーマット
 
 ---
 

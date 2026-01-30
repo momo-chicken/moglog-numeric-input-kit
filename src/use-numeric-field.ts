@@ -6,7 +6,7 @@
  * @license MIT
  */
 
-import { ref, watch } from "vue";
+import { ref, watch, computed, reactive } from "vue";
 import {
   getNumericValue,
   validateNumber,
@@ -41,14 +41,16 @@ export interface UseNumericOptions extends ValidationOptions, FormatOptions {
  *   - validate: 現在の値を診断し、パースした数値を返す関数
  */
 export function useNumericField(
-  initialValue: string,
+  initialValue: string | number | null,
   label: string,
   options: UseNumericOptions = {},
 ) {
-  const rawInput = ref(initialValue);
+  const currentDefault = ref(String(initialValue ?? ""));
+  const rawInput = ref(initialValue !== null ? String(initialValue) : "");
   const error = ref<string | null>(null);
+  const isDirty = ref(false);
 
-  // 1. オプションから必要な値をデフォルト付きで取り出す
+  // オプションから必要な値をデフォルト付きで取り出す
   const {
     decimalPlaces = 0,
     mode = "trunc",
@@ -57,7 +59,41 @@ export function useNumericField(
     stripZeroDecimal = false,
   } = options;
 
-  const validate = () => {
+  const valueComputed = computed({
+    /**
+     * Getter: 文字列 -> 数値
+     */
+    get: () => {
+      return getNumericValue(rawInput.value, {
+        mode,
+        decimalPlaces,
+        onEmpty,
+      });
+    },
+
+    /**
+     * Setter: 数値 -> 文字列
+     */
+    set: (newVal: number | null) => {
+      if (newVal === null || newVal === undefined) {
+        rawInput.value = "";
+        return;
+      }
+
+      // 1. 指定の精度で文字列化 (例: 5 -> "5.0")
+      const fixedValue = newVal.toFixed(decimalPlaces);
+
+      // 2. stripZeroDecimal が true なら ".0" を除去 (例: "5.0" -> "5")
+      if (stripZeroDecimal) {
+        rawInput.value = String(parseFloat(fixedValue));
+      } else {
+        rawInput.value = fixedValue;
+      }
+    },
+  });
+
+  const validate = (force = false) => {
+    if (force) isDirty.value = true;
     // getNumericValue に明示的に設定を渡す
     const num = getNumericValue(rawInput.value, {
       mode,
@@ -66,19 +102,24 @@ export function useNumericField(
     });
 
     // バリデーションの実行
-    error.value = validateNumber(num, label, options);
+    error.value = validateNumber(num, label, options, isDirty.value);
 
     return num;
   };
 
   // 監視設定
   const debouncedValidate = debounce(validate, delay);
-  watch(rawInput, () => debouncedValidate());
+  watch(rawInput, (newVal) => {
+    isDirty.value = newVal !== currentDefault.value;
+    debouncedValidate();
+  });
 
   /**
    * 確定処理 (Blur)
    */
   const onBlur = () => {
+    isDirty.value = true;
+
     const num = getNumericValue(rawInput.value, {
       mode,
       decimalPlaces,
@@ -102,13 +143,32 @@ export function useNumericField(
       }
     }
   };
+  const reset = (newValue?: string | number | null) => {
+    // 引数が渡された場合のみ、内部のデフォルト値を更新する
+    if (arguments.length > 0) {
+      currentDefault.value = String(newValue ?? "");
+    }
 
-  return {
+    // 共通のリセット処理
+    rawInput.value = currentDefault.value;
+    error.value = null;
+    isDirty.value = false;
+  };
+  const hasError = computed(() => !!error.value);
+
+  return reactive({
     label,
     rawInput,
+    numeric: valueComputed,
     error,
+    hasError,
     onBlur,
     onFocus: handleFocus,
-    validate,
-  };
+    validate: () => {
+      const num = valueComputed.value;
+      error.value = validateNumber(num, label, options);
+      return num;
+    },
+    reset,
+  });
 }

@@ -149,7 +149,7 @@ export const parseKanjiNumerals = (s: string): string => {
  * @returns 正規化された数値文字列、または数字が含まれない無効な場合は null
  */
 export const normalizeNumber = (
-  input: string | number | null | undefined
+  input: string | number | null | undefined,
 ): string | null => {
   // 0. 初期値の文字列化と null/undefined 対策
   let s = input ?? "";
@@ -159,7 +159,7 @@ export const normalizeNumber = (
 
   // 全角 → 半角（数字・記号）
   s = s.replace(/[０-９]/g, (c) =>
-    String.fromCharCode(c.charCodeAt(0) - 0xfee0)
+    String.fromCharCode(c.charCodeAt(0) - 0xfee0),
   );
   s = s.replace(/．/g, ".");
 
@@ -209,7 +209,7 @@ export const normalizeNumber = (
  */
 export const getNumericValue = (
   value: string | number | null | undefined,
-  options: FormatOptions = {}
+  options: FormatOptions = {},
 ): number | null => {
   const { mode = "trunc", decimalPlaces = 0, onEmpty = "zero" } = options;
 
@@ -254,12 +254,14 @@ export const getNumericValue = (
  * @param value - 評価する数値 (getNumericValue 等でパース済みのもの)
  * @param fieldName - エラーメッセージに表示する項目名 (デフォルト: "項目")
  * @param options - 制約オプション (required, min, max, decimalPlaces)
+ * @param isDirty - フィールドが編集されたかどうか（未編集時はバリデーションをスキップ）
  * @returns エラーメッセージ文字列。正常な場合は null
  */
 export const validateNumber = (
   value: number | null | undefined,
   fieldName: string = "項目",
-  options: ValidationOptions = {}
+  options: ValidationOptions = {},
+  isDirty: boolean = true,
 ): string | null => {
   // オプションから値を展開（デフォルト値を設定）
   const {
@@ -268,6 +270,10 @@ export const validateNumber = (
     max = null,
     decimalPlaces = 0,
   } = options;
+  // 未入力チェック
+  if (!isDirty && (value === null || value === undefined)) {
+    return null;
+  }
 
   // 1. 未入力(空)チェック
   if (value === null || value === undefined) {
@@ -320,7 +326,7 @@ export const validateNumber = (
 export const formatNumber = (
   value: number | null | undefined,
   useUnit: boolean = false,
-  baseUnit: number = 1
+  baseUnit: number = 1,
 ): string => {
   if (value === null || value === undefined || isNaN(value)) return "0";
   if (value === 0) return "0";
